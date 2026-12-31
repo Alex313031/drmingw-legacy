@@ -145,7 +145,7 @@ else ()
 endif ()
 
 # Require Windows 10 for Windows on ARM, Windows XP x64 and Server 2003 for
-# x86_64, and Windows XP for x86.  Newer functions are looked up at run time
+# x86_64, and Windows 2000 for x86.  Newer functions are looked up at run time
 # (see src/common/compat.h).
 if (CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64.*|AARCH64.*|arm64.*|ARM64.*)")
     set(WINNT 0x0A00)
@@ -153,8 +153,8 @@ elseif (CMAKE_SIZEOF_VOID_P EQUAL 8)
     set(WINNT 0x0502)
     add_link_options (-Wl,--major-subsystem-version,5 -Wl,--minor-subsystem-version,2)
 else()
-    set(WINNT 0x0501)
-    add_link_options (-Wl,--major-subsystem-version,5 -Wl,--minor-subsystem-version,1)
+    set(WINNT 0x0500)
+    add_link_options (-Wl,--major-subsystem-version,5 -Wl,--minor-subsystem-version,0)
 endif()
 
 # Put all executables into top-level bin subdirectory

@@ -41,10 +41,10 @@ show_help() {
 Usage:
   $SCRIPTNAME [options] <x86|x64>
 
-A script to build Dr. Mingw on Linux for Windows XP and later, using MinGW.
+A script to build Dr. Mingw on Linux for Windows 2000 and later, using MinGW.
 
 Arguments:
-  x86             Make a 32 bit build (Windows XP and later)
+  x86             Make a 32 bit build (Windows 2000 and later)
   x64             Make a 64 bit build (Windows XP x64/Server 2003 and later)
 
 Options:

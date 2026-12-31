@@ -168,7 +168,7 @@ HasPendingProcesses(void)
         }
         BOOL bDebugged = FALSE;
         if (WaitForSingleObject(hProcess, 0) == WAIT_TIMEOUT &&
-            !CheckRemoteDebuggerPresent(hProcess, &bDebugged)) {
+            !CompatCheckRemoteDebuggerPresent(hProcess, &bDebugged)) {
             bDebugged = FALSE;
         }
         CloseHandle(hProcess);
@@ -534,7 +534,7 @@ wmain(int argc, wchar_t **argv)
 
     ResumeThread(ProcessInformation.hThread);
 
-    DWORD dwProcessId = GetProcessId(ProcessInformation.hProcess);
+    DWORD dwProcessId = ProcessInformation.dwProcessId;
 
     g_hTimerQueue = CreateTimerQueue();
     if (g_hTimerQueue == NULL) {

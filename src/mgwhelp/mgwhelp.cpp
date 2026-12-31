@@ -33,6 +33,7 @@
 #include <windows.h>
 #include <psapi.h>
 
+#include "compat.h"
 #include "outdbg.h"
 
 #include "mgwhelp.h"
@@ -725,11 +726,8 @@ static DWORD64 WINAPI
 GetModuleBase(HANDLE hProcess, DWORD64 dwAddress)
 {
     if (hProcess == GetCurrentProcess()) {
-        HMODULE hModule = NULL;
-        BOOL bRet = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
-                                           GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                                       (LPCWSTR)(UINT_PTR)dwAddress, &hModule);
-        if (bRet) {
+        HMODULE hModule = CompatGetModuleHandleFromAddress((LPCVOID)(UINT_PTR)dwAddress);
+        if (hModule) {
             return (DWORD64)(UINT_PTR)hModule;
         }
     }

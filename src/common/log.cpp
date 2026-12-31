@@ -31,6 +31,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "compat.h"
 #include "outdbg.h"
 #include "paths.h"
 #include "symbols.h"
@@ -906,7 +907,7 @@ getModuleVersionInfo(LPCWSTR szModule, WORD awVInfo[4])
 void
 dumpModules(HANDLE hProcess)
 {
-    HANDLE hModuleSnap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetProcessId(hProcess));
+    HANDLE hModuleSnap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, CompatGetProcessId(hProcess));
     if (hModuleSnap == INVALID_HANDLE_VALUE) {
         return;
     }

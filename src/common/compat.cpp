@@ -74,6 +74,102 @@ CompatGetFinalPathNameByHandleW(HANDLE hFile, LPWSTR lpszFilePath, DWORD cchFile
 }
 
 
+// NtQueryInformationProcess, for a fixed-size class
+static BOOL
+queryInformationProcess(HANDLE hProcess, int iClass, PVOID pInformation, ULONG cbInformation)
+{
+    typedef LONG(WINAPI * PFN_NTQUERYINFORMATIONPROCESS)(HANDLE, int, PVOID, ULONG, PULONG);
+    static const PFN_NTQUERYINFORMATIONPROCESS pfnNtQueryInformationProcess =
+        (PFN_NTQUERYINFORMATIONPROCESS)GetProcAddress(GetModuleHandleW(L"ntdll"),
+                                                       "NtQueryInformationProcess");
+    if (!pfnNtQueryInformationProcess ||
+        pfnNtQueryInformationProcess(hProcess, iClass, pInformation, cbInformation, NULL) < 0) {
+        SetLastError(ERROR_NOT_SUPPORTED);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+
+DWORD
+CompatGetProcessId(HANDLE hProcess)
+{
+    typedef DWORD(WINAPI * PFN_GETPROCESSID)(HANDLE);
+    static const PFN_GETPROCESSID pfnGetProcessId =
+        (PFN_GETPROCESSID)getKernel32Proc("GetProcessId");
+    if (pfnGetProcessId) {
+        return pfnGetProcessId(hProcess);
+    }
+
+    if (hProcess == GetCurrentProcess()) {
+        return GetCurrentProcessId();
+    }
+
+    struct ProcessBasicInformation {
+        LONG ExitStatus;
+        PVOID PebBaseAddress;
+        ULONG_PTR AffinityMask;
+        LONG BasePriority;
+        ULONG_PTR UniqueProcessId;
+        ULONG_PTR InheritedFromUniqueProcessId;
+    };
+    ProcessBasicInformation Information = {};
+    if (!queryInformationProcess(hProcess, 0 /* ProcessBasicInformation */, &Information,
+                                 sizeof Information)) {
+        return 0;
+    }
+    return (DWORD)Information.UniqueProcessId;
+}
+
+
+BOOL
+CompatCheckRemoteDebuggerPresent(HANDLE hProcess, PBOOL pbDebuggerPresent)
+{
+    typedef BOOL(WINAPI * PFN_CHECKREMOTEDEBUGGERPRESENT)(HANDLE, PBOOL);
+    static const PFN_CHECKREMOTEDEBUGGERPRESENT pfnCheckRemoteDebuggerPresent =
+        (PFN_CHECKREMOTEDEBUGGERPRESENT)getKernel32Proc("CheckRemoteDebuggerPresent");
+    if (pfnCheckRemoteDebuggerPresent) {
+        return pfnCheckRemoteDebuggerPresent(hProcess, pbDebuggerPresent);
+    }
+
+    ULONG_PTR DebugPort = 0;
+    if (!queryInformationProcess(hProcess, 7 /* ProcessDebugPort */, &DebugPort,
+                                 sizeof DebugPort)) {
+        return FALSE;
+    }
+    *pbDebuggerPresent = DebugPort != 0;
+    return TRUE;
+}
+
+
+HMODULE
+CompatGetModuleHandleFromAddress(LPCVOID lpAddress)
+{
+    // GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | _UNCHANGED_REFCOUNT, which the
+    // headers don't define for Windows 2000
+    const DWORD dwFlags = 0x00000004 | 0x00000002;
+
+    typedef BOOL(WINAPI * PFN_GETMODULEHANDLEEXW)(DWORD, LPCWSTR, HMODULE *);
+    static const PFN_GETMODULEHANDLEEXW pfnGetModuleHandleExW =
+        (PFN_GETMODULEHANDLEEXW)getKernel32Proc("GetModuleHandleExW");
+    if (pfnGetModuleHandleExW) {
+        HMODULE hModule = NULL;
+        if (!pfnGetModuleHandleExW(dwFlags, (LPCWSTR)lpAddress, &hModule)) {
+            return NULL;
+        }
+        return hModule;
+    }
+
+    // A module's handle is the base address of its image
+    MEMORY_BASIC_INFORMATION Information;
+    if (VirtualQuery(lpAddress, &Information, sizeof Information) != sizeof Information ||
+        Information.Type != MEM_IMAGE) {
+        return NULL;
+    }
+    return (HMODULE)Information.AllocationBase;
+}
+
+
 #ifdef _WIN64
 
 #ifdef __x86_64__
