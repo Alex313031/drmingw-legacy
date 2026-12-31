@@ -32,7 +32,7 @@ Supported build targets: `mingw64` (x86_64), `mingw32` (i686), and with Clang/ll
 
 Run the scripts from the repository root. Each one builds the debugger and runs its tests. Clone with submodules, or run `git submodule update --init --recursive` after cloning: the build needs them.
 
-**Linux, for Windows XP** (`./build.sh x86|x64`, with the `{i686,x86_64}-w64-mingw32` tools in `PATH`; it runs no tests): builds in `build/<arch>[_debug]` and installs into `out/drmingw_<arch>[_debug]/`. `-d` makes a Debug build, `-p` also zips it into `out/`, `-v` is verbose, and `-c` removes both.
+**Linux, for Windows XP** (`./build.sh x86|x64`, with the `{i686,x86_64}-w64-mingw32` tools in `PATH`; it runs no tests): builds in `build/<arch>[_debug]` and installs into `out/drmingw_<arch>[_debug]/`. `-d` makes a Debug build, `-p` also zips it into `out/drmingw-<version>-<win32|win64>[-debug].zip`, named as upstream's release archives are, with the version of the nearest release tag (or `PACKAGE_VERSION`), `-v` is verbose, and `-c` removes both.
 
 **Linux, GCC cross-compile** (`ci/build.sh`, needs `mingw-w64`, `ninja-build`, `cmake`, `wine`):
 

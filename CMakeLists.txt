@@ -176,6 +176,10 @@ add_compile_definitions (
     __USE_MINGW_ANSI_STDIO=0
 )
 
+# The build type's flags define NDEBUG for C and C++ only, and the version
+# resources mark the binaries as debug builds without it
+add_compile_definitions ($<$<AND:$<COMPILE_LANGUAGE:RC>,$<NOT:$<CONFIG:Debug>>>:NDEBUG>)
+
 # A header rather than definitions, as windres drops the quotes from string ones
 file (CONFIGURE
     OUTPUT ${CMAKE_BINARY_DIR}/include/package_version.h

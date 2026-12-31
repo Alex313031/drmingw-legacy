@@ -23,6 +23,11 @@ target_sources (exchndl PRIVATE
     version.rc
 )
 
+# windres doesn't report the headers it includes, so say which has the version
+set_source_files_properties (version.rc PROPERTIES
+    OBJECT_DEPENDS ${CMAKE_BINARY_DIR}/include/package_version.h
+)
+
 target_link_libraries (exchndl PRIVATE
     common
     mgwhelp_implib

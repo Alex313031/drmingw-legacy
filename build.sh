@@ -55,8 +55,11 @@ Options:
   -p, --package   Zip up the build into out/
   -v, --verbose   Verbose build output
 
+The binaries' version is the nearest release tag (X.Y.Z); set PACKAGE_VERSION
+in the environment to override it.
+
 The build is installed into out/drmingw_<arch>[_debug]/, and with --package
-zipped into out/drmingw_<arch>[_debug].zip
+zipped into out/drmingw-<version>-<win32|win64>[-debug].zip
 
 EOF
 
@@ -103,11 +106,23 @@ build_drmingw() {
     build_type="Debug"
     label=" (Debug)"
   fi
+  # CMake stamps the binaries with PACKAGE_VERSION, which must be X.Y.Z. Take
+  # it from the environment, or else from the nearest release tag; without
+  # either CMake falls back to "latest" (0.0.0.0).
+  local version="${PACKAGE_VERSION:-}"
+  if [ -z "$version" ]; then
+    version=$(git -C "${HERE}" describe --tags --abbrev=0 --match '[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || true)
+  fi
+  if [ -z "$version" ]; then
+    yell "${YEL}No release tag found; set PACKAGE_VERSION=X.Y.Z to version the binaries.${c0}"
+    version="latest"
+  fi
+
   local builddir="${BUILDDIR}/${WANT_ARCH}"
   if [ "$WANT_DEBUG" == "1" ]; then builddir+="_debug"; fi
   local instdir="${OUTDIR}/${name}"
 
-  printf "${GRE}Building Dr. Mingw for Windows ${WANT_ARCH} using MinGW${label}...${c0}\n"
+  printf "${GRE}Building Dr. Mingw for Windows ${WANT_ARCH} ${version} using MinGW${label}...${c0}\n"
   printf "${CYA}Configuring...${c0}\n"
   try cmake -S "${HERE}" -B "${builddir}" -G Ninja \
       -DCMAKE_SYSTEM_NAME=Windows \
@@ -116,6 +131,7 @@ build_drmingw() {
       -DCMAKE_CXX_COMPILER="$(command -v "$cross-g++")" \
       -DCMAKE_RC_COMPILER="$(command -v "$cross-windres")" \
       -DCMAKE_BUILD_TYPE="${build_type}" \
+      -DPACKAGE_VERSION="${version}" \
       -DCMAKE_INSTALL_PREFIX="${instdir}"
 
   printf "${CYA}Compiling...${c0}\n"
@@ -133,13 +149,21 @@ build_drmingw() {
 
   if [ "$WANT_PACKAGE" == "1" ]; then
     command -v zip >/dev/null || die "zip not found"
-    printf "${GRE}Zipping up ${name}...${c0}\n"
-    # cd into OUTDIR so the archive stores paths relative to it. Drop any
-    # stale archive first so a rebuild can't leave old entries behind.
-    rm -f "${OUTDIR}/${name}.zip"
-    ( cd "${OUTDIR}" && zip -q -r "${name}.zip" "${name}" ) \
-        || die "Failed to zip ${name}"
-    printf "${GRE}Done! Zip at ${CYA}${OUTDIR}/${name}.zip ${c0}\n"
+    # Name the zip, and the directory inside it, as upstream names its
+    # release archives: drmingw-<version>-win32 or -win64.
+    local pkgname="drmingw-${version}-win32"
+    if [ "$WANT_ARCH" == "x64" ]; then pkgname="drmingw-${version}-win64"; fi
+    if [ "$WANT_DEBUG" == "1" ]; then pkgname+="-debug"; fi
+    printf "${GRE}Zipping up ${pkgname}...${c0}\n"
+    # Zip through a symlink in OUTDIR, so the archive stores the build under
+    # the package's name. Drop any stale archive first so a rebuild can't
+    # leave old entries behind.
+    rm -f "${OUTDIR}/${pkgname}.zip" "${OUTDIR}/${pkgname}"
+    try ln -s "${name}" "${OUTDIR}/${pkgname}"
+    ( cd "${OUTDIR}" && zip -q -r "${pkgname}.zip" "${pkgname}" ) \
+        || { rm -f "${OUTDIR}/${pkgname}"; die "Failed to zip ${pkgname}"; }
+    rm -f "${OUTDIR}/${pkgname}"
+    printf "${GRE}Done! Zip at ${CYA}${OUTDIR}/${pkgname}.zip ${c0}\n"
   else
     printf "${GRE}Done! Build at ${CYA}${instdir} ${c0}\n"
   fi

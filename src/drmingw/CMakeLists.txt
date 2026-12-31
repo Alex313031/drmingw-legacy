@@ -7,6 +7,11 @@ add_executable (drmingw WIN32
     resource.rc
 )
 
+# windres doesn't report the headers it includes, so say which has the version
+set_source_files_properties (resource.rc PROPERTIES
+    OBJECT_DEPENDS ${CMAKE_BINARY_DIR}/include/package_version.h
+)
+
 target_compile_definitions (drmingw PRIVATE
     PACKAGE="DrMingw"
 )
