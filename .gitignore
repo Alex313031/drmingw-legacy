@@ -30,3 +30,8 @@ Makefile
 symsrv.yes
 Testing
 /build
+/out
+
+# The bundled DbgHelp (see thirdparty/dbghelp/README.md)
+!/thirdparty/dbghelp/*/*.dll
+!/thirdparty/dbghelp/*/symsrv.yes

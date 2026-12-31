@@ -112,8 +112,9 @@ install(REGSAM samDesired)
     debuggerCommand += szFile;
     debuggerCommand += L"\" -p %ld -e %ld";
     // Wine passes only the process ID and the event, so a `%p` would expand
-    // to garbage there.
-    if (!isInsideWine())
+    // to garbage there.  So do Windows versions before Vista, which added
+    // JIT_DEBUG_INFO.
+    if (!isInsideWine() && LOBYTE(LOWORD(GetVersion())) >= 6)
         debuggerCommand += L" -j %p";
     for (int i = 0; i < debugOptions.verbosity; ++i)
         debuggerCommand += L" -v";

@@ -36,6 +36,7 @@
 
 #include <string>
 
+#include "compat.h"
 #include "log.h"
 #include "debugger.h"
 #include "symbols.h"
@@ -246,7 +247,7 @@ TimeOutCallback(PVOID lpParam, BOOLEAN TimerOrWaitFired)
 
     // Discount the time the debugger spent busy (e.g., resolving symbols),
     // as the debuggee was suspended meanwhile.
-    ULONGLONG ullElapsed = GetTickCount64() - g_StartTime - DebuggerBusyTime();
+    ULONGLONG ullElapsed = CompatGetTickCount64() - g_StartTime - DebuggerBusyTime();
     if (ullElapsed < (ULONGLONG)g_TimeOut * 1000) {
         return;
     }
@@ -548,7 +549,7 @@ wmain(int argc, wchar_t **argv)
         g_Period = tc.wPeriodMax;
     }
 
-    g_StartTime = GetTickCount64();
+    g_StartTime = CompatGetTickCount64();
 
     if (!CreateTimerQueueTimer(&g_hTimer, g_hTimerQueue, (WAITORTIMERCALLBACK)TimeOutCallback,
                                (PVOID)(UINT_PTR)dwProcessId, g_Period, g_Period, 0)) {

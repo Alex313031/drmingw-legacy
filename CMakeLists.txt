@@ -45,6 +45,19 @@ endif ()
 
 set (CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
 
+# Default to the bundled DbgHelp, the last that runs on Windows XP (see
+# thirdparty/dbghelp/README.md)
+if (CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64.*|AARCH64.*|arm64.*|ARM64.*)")
+    set (BUNDLED_WINDBG_DIR)
+elseif (CMAKE_SIZEOF_VOID_P EQUAL 8)
+    set (BUNDLED_WINDBG_DIR ${PROJECT_SOURCE_DIR}/thirdparty/dbghelp/x64)
+else ()
+    set (BUNDLED_WINDBG_DIR ${PROJECT_SOURCE_DIR}/thirdparty/dbghelp/x86)
+endif ()
+if (BUNDLED_WINDBG_DIR AND EXISTS ${BUNDLED_WINDBG_DIR}/dbghelp.dll)
+    set (WINDBG_DIR ${BUNDLED_WINDBG_DIR} CACHE PATH "Microsoft Debugging Tools")
+endif ()
+
 find_package (WinDbg)
 
 # Under Wine, the tests use Microsoft's DbgHelp, from WINDBG_DIR, only for the
@@ -104,20 +117,10 @@ add_compile_options (-fno-strict-aliasing)
 
 include (StaticCRT)
 
-# Avoid Posix threads.  Posix threads is required for support of certain C++11
-# multi-threading features, but it introduces a new DLL dependency and we don't
-# use those features.
+# Posix threads (winpthreads) must be linked statically, like the rest of the
+# MinGW runtime, so that it doesn't add a libwinpthread-1.dll dependency.
+# CheckDependencies checks the binaries for it.
 # https://github.com/jrfonseca/drmingw/issues/82#issuecomment-1360081041
-execute_process (
-    COMMAND "${CMAKE_COMMAND}" -E echo "#include <thread>\n#ifdef _GLIBCXX_GCC_GTHR_POSIX_H\n#error _GLIBCXX_GCC_GTHR_POSIX_H\n#endif"
-    COMMAND "${CMAKE_CXX_COMPILER}" -x c++ -E -
-    RESULT_VARIABLE STATUS_CXX11_THREADS
-    OUTPUT_QUIET
-    ERROR_QUIET
-)
-if (NOT STATUS_CXX11_THREADS EQUAL 0)
-    message (SEND_ERROR "Win32 threads required.")
-endif ()
 
 # Enable stack protection
 # XXX: Broken on https://gcc.gnu.org/bugzilla/show_bug.cgi?id=86832
@@ -141,11 +144,17 @@ else ()
     add_compile_definitions (HAVE_WIN64=0)
 endif ()
 
-# Require Windows 10 for Windows on ARM, Windows 7 for all else
+# Require Windows 10 for Windows on ARM, Windows XP x64 and Server 2003 for
+# x86_64, and Windows XP for x86.  Newer functions are looked up at run time
+# (see src/common/compat.h).
 if (CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64.*|AARCH64.*|arm64.*|ARM64.*)")
     set(WINNT 0x0A00)
+elseif (CMAKE_SIZEOF_VOID_P EQUAL 8)
+    set(WINNT 0x0502)
+    add_link_options (-Wl,--major-subsystem-version,5 -Wl,--minor-subsystem-version,2)
 else()
-    set(WINNT 0x0601)
+    set(WINNT 0x0501)
+    add_link_options (-Wl,--major-subsystem-version,5 -Wl,--minor-subsystem-version,1)
 endif()
 
 # Put all executables into top-level bin subdirectory
@@ -160,8 +169,10 @@ add_compile_definitions (
     # http://msdn.microsoft.com/en-us/library/aa383745.aspx
     _WIN32_WINNT=${WINNT}
     WINVER=${WINNT}
+    # psapi.dll's functions, rather than kernel32.dll's K32 ones, which
+    # Windows 7 added
     # https://msdn.microsoft.com/en-gb/library/windows/desktop/ms683198.aspx
-    PSAPI_VERSION=2
+    PSAPI_VERSION=1
     __USE_MINGW_ANSI_STDIO=0
 )
 

@@ -37,6 +37,12 @@
  * See tools/probe/README.md.
  */
 
+// A development tool, which needn't run where the debugger does
+#undef _WIN32_WINNT
+#undef WINVER
+#define _WIN32_WINNT 0x0601
+#define WINVER 0x0601
+
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>

@@ -37,6 +37,7 @@
 #include <windows.h>
 #include <shellapi.h>
 
+#include "compat.h"
 #include "debugger.h"
 #include "symbols.h"
 #include "apps/wine.h"
@@ -89,7 +90,8 @@ testGetFileNameFromMapping(void)
     if (hFile != INVALID_HANDLE_VALUE) {
         wchar_t szExpected[MAX_PATH] = L"";
         DWORD dwRet =
-            GetFinalPathNameByHandleW(hFile, szExpected, _countof(szExpected), FILE_NAME_OPENED);
+            CompatGetFinalPathNameByHandleW(hFile, szExpected, _countof(szExpected),
+                                            FILE_NAME_OPENED);
         if (!dwRet || dwRet >= _countof(szExpected)) {
             wcsncpy(szExpected, szFileName, _countof(szExpected));
         }

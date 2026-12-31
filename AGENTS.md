@@ -32,6 +32,8 @@ Supported build targets: `mingw64` (x86_64), `mingw32` (i686), and with Clang/ll
 
 Run the scripts from the repository root. Each one builds the debugger and runs its tests. Clone with submodules, or run `git submodule update --init --recursive` after cloning: the build needs them.
 
+**Linux, for Windows XP** (`./build.sh x86|x64`, with the `{i686,x86_64}-w64-mingw32` tools in `PATH`; it runs no tests): builds in `build/<arch>[_debug]` and installs into `out/drmingw_<arch>[_debug]/`. `-d` makes a Debug build, `-p` also zips it into `out/`, `-v` is verbose, and `-c` removes both.
+
 **Linux, GCC cross-compile** (`ci/build.sh`, needs `mingw-w64`, `ninja-build`, `cmake`, `wine`):
 
 ```sh
@@ -185,12 +187,13 @@ To cut a release, tag the commit with the version, as `X.Y.Z` with no `v` prefix
 
 ## Critical constraints
 
-1. **No `libwinpthread-1.dll`.** Use Win32 threads only. `cmake/CheckDependencies.cmake` fails the build if any binary imports `libwinpthread`, `libgcc`, `libstdc++`, or `libssp`.
+1. **No `libwinpthread-1.dll`.** Toolchains with either thread model work, as long as a posix one links winpthreads statically. `cmake/CheckDependencies.cmake` fails the build if any binary imports `libwinpthread`, `libgcc`, `libstdc++`, or `libssp`.
 2. **No direct `dbghelp.dll` imports.** Code links `mgwhelp_implib` (the `mgwhelp.dll` import library) and includes `<dbghelp.h>` only for declarations. Only `src/mgwhelp` itself links `dbghelp.dll`, from `WINDBG_DIR`.
 3. **Static linking.** Binaries use `-static`, plus `-static-libgcc` and `-static-libstdc++` for GCC. No MinGW runtime DLLs in the dependency tree.
 4. **`-fno-omit-frame-pointer`** on the test apps' Debug and RelWithDebInfo builds (set in `tests/apps/CMakeLists.txt`), so stack unwinding works in the tests.
 5. **32-bit import libraries.** On i686, `src/mgwhelp` (all compilers) and `src/exchndl` (GCC only) generate their import libraries with `dlltool --kill-at`.
 6. **No `-gdwarf-aranges`.** mgwhelp finds symbols and lines without `.debug_aranges`, and Clang emits none by default. `test_mgwhelp_noaranges` and the Clang test apps cover this path, so don't add the flag.
+7. **Windows XP.** The x86 binaries target Windows XP (`_WIN32_WINNT=0x0501`, subsystem 5.1), the x86_64 ones Windows XP x64 and Server 2003 (`0x0502`, subsystem 5.2), and the aarch64 ones Windows 10 (top-level `CMakeLists.txt`). Don't import newer functions: look them up at run time, with a fallback, as `src/common/compat.h` does. `PSAPI_VERSION=1` keeps the PSAPI functions in `psapi.dll`, as Windows 7 added kernel32's `K32` ones. The tests and `tools/probe` needn't run there. `WINDBG_DIR` defaults to `thirdparty/dbghelp/{x86,x64}`, DbgHelp 6.12, the last that runs there, which the package then bundles. `drmingw -i` registers without `-j %p` before Vista, which doesn't pass it.
 
 ## Code style
 

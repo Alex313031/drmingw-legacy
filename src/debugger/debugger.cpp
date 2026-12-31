@@ -30,6 +30,7 @@
 #include <ntstatus.h>
 #include <psapi.h>
 
+#include "compat.h"
 #include "debugger.h"
 #include "log.h"
 #include "minidump.h"
@@ -322,7 +323,8 @@ GetFileNameFromHandle(HANDLE hFile, LPWSTR lpszFilePath, DWORD cchFilePath)
 {
     // FILE_NAME_NORMALIZED (the default) can fail on SMB files with
     // ERROR_ACCESS_DENIED.  Use FILE_NAME_OPENED instead.
-    DWORD dwRet = GetFinalPathNameByHandleW(hFile, lpszFilePath, cchFilePath, FILE_NAME_OPENED);
+    DWORD dwRet =
+        CompatGetFinalPathNameByHandleW(hFile, lpszFilePath, cchFilePath, FILE_NAME_OPENED);
     if (dwRet == 0) {
         OutputDebug("GetFinalPathNameByHandle failed with 0x%08lx\n", GetLastError());
         // fallback to MapViewOfFile
@@ -556,7 +558,7 @@ getThreadContext(HANDLE hProcess, HANDLE hThread, PCONTEXT pContext)
         static_assert(sizeof *pContext >= sizeof *pWow64Context,
                       "WOW64_CONTEXT should fit in CONTEXT");
         pWow64Context->ContextFlags = WOW64_CONTEXT_ALL;
-        return Wow64GetThreadContext(hThread, pWow64Context);
+        return CompatWow64GetThreadContext(hProcess, hThread, pWow64Context);
     }
 #endif
 
@@ -767,7 +769,7 @@ class BusyGuard {
     bool m_bBusy = true;
 
 public:
-    BusyGuard() : m_ullStart(GetTickCount64()) { InterlockedIncrement(&g_lBusy); }
+    BusyGuard() : m_ullStart(CompatGetTickCount64()) { InterlockedIncrement(&g_lBusy); }
     ~BusyGuard() { done(); }
     void
     done()
@@ -778,7 +780,7 @@ public:
         m_bBusy = false;
         // Update the busy time before clearing the busy flag, so that
         // observers never see an idle debugger with stale busy time.
-        LONG lElapsed = (LONG)(GetTickCount64() - m_ullStart);
+        LONG lElapsed = (LONG)(CompatGetTickCount64() - m_ullStart);
         InterlockedExchangeAdd(&g_lBusyMilliseconds, lElapsed);
         InterlockedDecrement(&g_lBusy);
     }

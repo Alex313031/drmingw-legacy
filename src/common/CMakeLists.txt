@@ -1,4 +1,5 @@
 add_library (common STATIC
+    compat.cpp
     log.cpp
     minidump.cpp
     symbols.cpp
