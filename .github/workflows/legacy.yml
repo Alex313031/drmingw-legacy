@@ -1,0 +1,167 @@
+# Builds the Windows 2000/XP/Vista port of Dr. Mingw with build.sh, as a cross build
+# from Linux with the fork's own MinGW and Ninja, and publishes the x86 and x64
+# zips as the rolling ci-build prerelease.
+#
+# Manual only. build.yml is upstream's workflow and tests with upstream's
+# toolchains; this one only builds and packages, as build.sh runs no tests.
+
+name: Legacy Build (Windows 2000/XP/Vista)
+
+on:
+  workflow_dispatch:
+
+# A newer run of the same branch replaces an older one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least privilege. The publish job alone widens this to contents: write, to
+# roll the ci-build prerelease.
+permissions:
+  contents: read
+
+# Update the MinGW version here. Ninja is the latest build of ninja-xp.
+env:
+  MINGW_BASE_URL: https://github.com/Alex313031/mingw-build/releases/download/20261212
+  NINJA_URL: https://github.com/Alex313031/ninja-xp/releases/download/ci-build
+
+jobs:
+  build:
+    name: Build x86 and x64
+    # The binaries are statically linked PE files, so the release of Ubuntu
+    # only has to run the toolchain and have CMake 3.28 or newer.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      # With the submodules, which the build needs, and the whole history with
+      # its tags, which build.sh takes the version from.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends cmake python3 wget zip unzip
+          cmake --version | head -n 1
+
+      # Each zip unpacks to a directory named after its target, i686/ and
+      # x64/. GCC with the posix thread model and msvcrt.dll, static only,
+      # which is what the port is developed with.
+      - name: Download MinGW
+        run: |
+          for arch in i686 x64; do
+            wget -nv "${MINGW_BASE_URL}/mingw_gcc_linux_${arch}.zip"
+            unzip -q -o "mingw_gcc_linux_${arch}.zip" -d "$HOME"
+            rm -f "mingw_gcc_linux_${arch}.zip"
+          done
+          # Fail here if either cross compiler can't run on this host.
+          "$HOME/i686/bin/i686-w64-mingw32-gcc" --version | head -n 1
+          "$HOME/x64/bin/x86_64-w64-mingw32-gcc" --version | head -n 1
+          echo "$HOME/i686/bin" >> "$GITHUB_PATH"
+          echo "$HOME/x64/bin" >> "$GITHUB_PATH"
+
+      # The zip holds the one binary.
+      - name: Download Ninja
+        run: |
+          wget -nv -O ninja.zip "${NINJA_URL}/ninja_linux_x64.zip"
+          mkdir -p "$HOME/ninja"
+          unzip -q -o ninja.zip -d "$HOME/ninja"
+          rm -f ninja.zip
+          chmod +x "$HOME/ninja/ninja"
+          "$HOME/ninja/ninja" --version
+          echo "$HOME/ninja" >> "$GITHUB_PATH"
+
+      # build.sh versions the binaries and names the zips from the nearest
+      # release tag, and falls back to "latest" without one. Fail here
+      # instead: a fork that was pushed without upstream's tags would
+      # otherwise publish binaries of version 0.0.0.0.
+      - name: Check for a release tag
+        run: |
+          version=$(git describe --tags --abbrev=0 --match '[0-9]*.[0-9]*.[0-9]*') \
+            || { echo "::error::No X.Y.Z release tag is reachable from this commit. Push upstream's tags to the fork."; exit 1; }
+          echo "Version $version"
+
+      - name: Build x86
+        run: ./build.sh --package x86
+
+      - name: Build x64
+        run: ./build.sh --package x64
+
+      - name: Record Git Revision
+        run: echo "SHA_SHORT=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: drmingw-legacy_${{ env.SHA_SHORT }}
+          path: out/drmingw-*.zip
+          if-no-files-found: error
+
+  # Roll the ci-build prerelease, so that the newest build is always at
+  # .../releases/tag/ci-build. One release and one ci-build tag, deleted and
+  # recreated each time, so that the tag points at the commit its assets were
+  # built from.
+  #
+  # Only for runs dispatched from the fork's working branch, alex, or from the
+  # default branch. Runs from other branches build and upload the artifact,
+  # and stop there.
+  publish:
+    name: Publish ci-build
+    needs: build
+    if: ${{ success() && (github.ref_name == 'alex' || github.ref_name == github.event.repository.default_branch) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # For git log, which goes into the release notes.
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # The artifact holds the zips under their final names, so what is
+      # published is what the build job made.
+      - name: Download Artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: drmingw-legacy_*
+          merge-multiple: true
+
+      - name: Check Release Files
+        run: |
+          ls -la dist
+          ls dist/drmingw-*-win32.zip dist/drmingw-*-win64.zip > /dev/null \
+            || { echo "::error::The build job's artifact lacks the win32 or the win64 zip"; exit 1; }
+
+      # The tag is created with the workflow's own token, and events from
+      # that token start no workflows, so build.yml's release job does not
+      # run for it.
+      - name: Roll ci-build Prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "Automated build of Dr. Mingw for Windows 2000/XP/Vista at commit ${{ github.sha }}"
+            echo
+            echo "Built with MinGW by build.sh. The win32 zip runs on Windows 2000 and"
+            echo "later, the win64 zip on Windows XP x64, Server 2003 x64 and later."
+            echo
+            echo "A prerelease, and rolling: this tag is deleted and recreated by"
+            echo "every CI build of ${{ github.ref_name }}, so treat it as the current state"
+            echo "of the tree, not as a version."
+            echo
+            echo "----"
+            git log -1 --format='%B'
+          } > release-notes.md
+          # Delete the old release and its tag, then recreate both at this
+          # commit.
+          gh release delete ci-build --cleanup-tag --yes || true
+          gh release create ci-build dist/drmingw-*.zip \
+            --target "${{ github.sha }}" \
+            --title "CI Build (latest)" \
+            --prerelease \
+            --notes-file release-notes.md
