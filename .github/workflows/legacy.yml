@@ -27,7 +27,7 @@ env:
 
 jobs:
   build:
-    name: Build x86 and x64
+    name: Build Dr. MinGW
     # The binaries are statically linked PE files, so the release of Ubuntu
     # only has to run the toolchain and have CMake 3.28 or newer.
     runs-on: ubuntu-24.04
